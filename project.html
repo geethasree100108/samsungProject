@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumina AX: Empathetic Ecosystem</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    .color-transition {
+      transition: background-color 1s ease-in-out;
+    }
+    @keyframes slideIn {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .action-card {
+      animation: slideIn 0.5s ease-out forwards;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    function EmpatheticChat() {
+      const [messages, setMessages] = useState([
+        { text: "Hi! I'm Lumina AX ✨. I'm here to listen and help simplify your day. How are you feeling?", sender: "ai" }
+      ]);
+      const [inputText, setInputText] = useState("");
+      const [isLoading, setIsLoading] = useState(false);
+      const [bgColor, setBgColor] = useState("#EFF6FF"); 
+      const [currentAction, setCurrentAction] = useState(null); 
+
+      const chatContainerRef = useRef(null);
+
+      // === YOUR API KEY ===
+      const API_KEY = "AIzaSyBei_2J3f8U9anweq13sJU0_BoCPQ4KP-k"; 
+      // ====================
+
+      useEffect(() => {
+        if (chatContainerRef.current) {
+          chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+        }
+      }, [messages]);
+
+      const handleSendMessage = async () => {
+        if (!inputText.trim()) return;
+
+        const newMessages = [...messages, { text: inputText, sender: "user" }];
+        setMessages(newMessages);
+        setInputText("");
+        setIsLoading(true);
+        setCurrentAction(null); // Clear previous action for new interaction
+
+        try {
+          const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              system_instruction: {
+                parts: [{ 
+                  text: `You are Lumina, an empathetic AI Agent designed for Samsung InnovateX. 
+                  Your Goal: Reduce cognitive load for Gen Z/Alpha by validating emotions AND suggesting 1 autonomous action.
+                  
+                  RULES:
+                  1. Always be empathetic and lively 🌟.
+                  2. If the user mentions stress, a task, or a schedule conflict, create an "action" object.
+                  3. Format response as JSON ONLY:
+                  {
+                    "reply": "Empathy here...",
+                    "color": "Hex code based on mood",
+                    "action": {
+                        "title": "Action Title (e.g., Focus Mode)",
+                        "description": "Short description (e.g., Block 20m for Math)",
+                        "type": "ecosystem"
+                    }
+                  }
+                  4. If no specific task is found, "action" should be null.` 
+                }]
+              },
+              contents: [{ parts: [{ text: newMessages[newMessages.length - 1].text }] }]
+            })
+          });
+
+          const data = await response.json();
+          
+          if (data.error) {
+            setMessages([...newMessages, { text: `Error: ${data.error.message}`, sender: "ai" }]);
+            setIsLoading(false);
+            return;
+          }
+
+          const rawAiText = data.candidates[0].content.parts[0].text;
+          
+          try {
+            const jsonStart = rawAiText.indexOf('{');
+            const jsonEnd = rawAiText.lastIndexOf('}') + 1;
+            const cleanJson = rawAiText.substring(jsonStart, jsonEnd);
+            const parsed = JSON.parse(cleanJson);
+            
+            setMessages([...newMessages, { text: parsed.reply, sender: "ai" }]);
+            if (parsed.color) setBgColor(parsed.color);
+            if (parsed.action) setCurrentAction(parsed.action);
+
+          } catch (e) {
+            // Fallback if JSON fails
+            const simpleText = rawAiText.replace(/```json|```/g, "").trim();
+            setMessages([...newMessages, { text: simpleText, sender: "ai" }]);
+          }
+          
+        } catch (error) {
+          setMessages([...newMessages, { text: "I'm experiencing high demand, but I'm still here for you! ✨", sender: "ai" }]);
+        } finally {
+          setIsLoading(false);
+        }
+      };
+
+      return (
+        <div className="flex flex-col h-screen font-sans p-4 md:p-10 color-transition" style={{ backgroundColor: bgColor }}>
+          
+          <div className="text-center mb-6">
+            <div className="text-5xl mb-2 animate-bounce">🧚‍♀️</div>
+            <h1 className="text-3xl font-bold text-gray-800">Lumina AX</h1>
+            <p className="text-gray-600 text-sm font-medium">Samsung InnovateX Proof-of-Concept</p>
+          </div>
+
+          <div className="flex-1 overflow-y-auto mb-4 p-2 md:p-4" ref={chatContainerRef}>
+            {messages.map((msg, index) => (
+              <div key={index} className={`flex items-end mb-6 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+                {msg.sender === 'ai' && <div className="text-3xl mr-2">✨</div>}
+                <div className={`p-4 rounded-2xl shadow-sm text-md max-w-[85%] md:max-w-[70%] ${
+                  msg.sender === 'user' 
+                    ? 'bg-gray-800 text-white rounded-br-none' 
+                    : 'bg-white/90 backdrop-blur-sm text-gray-800 border border-white/50 rounded-bl-none'
+                }`}>
+                  <p>{msg.text}</p>
+                </div>
+              </div>
+            ))}
+
+            {/* AI ACTION CARD: This targets the "Effort Reduction" KPI */}
+            {currentAction && (
+              <div className="flex justify-start mb-8 action-card">
+                <div className="ml-10 p-5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-2xl shadow-2xl w-full max-w-xs border-2 border-white/30">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="bg-white/20 p-1 rounded text-xs font-bold uppercase tracking-tighter">Galaxy Intelligence</span>
+                  </div>
+                  <h3 className="font-bold text-xl mb-1">{currentAction.title}</h3>
+                  <p className="text-sm mb-4 opacity-90">{currentAction.description}</p>
+                  <button 
+                    onClick={() => {
+                        alert("⚡ AX Execution Successful:\n- Study block added to Samsung Calendar\n- Galaxy Buds 'Noise Cancelling' enabled\n- Notification Focus Mode started");
+                        setCurrentAction(null);
+                    }}
+                    className="w-full bg-white text-blue-700 font-bold py-3 rounded-xl hover:bg-blue-50 transition-all shadow-lg active:scale-95"
+                  >
+                    Deploy to Galaxy Ecosystem
+                  </button>
+                </div>
+              </div>
+            )}
+            
+            {isLoading && (
+              <div className="flex items-center gap-2 ml-10 text-gray-500 italic">
+                <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                Lumina is balancing your ecosystem...
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center bg-white/90 backdrop-blur-md p-2 rounded-full shadow-xl border border-white/50 max-w-4xl w-full mx-auto">
+            <input 
+              type="text" 
+              placeholder="Ex: 'I'm stressed about my math test...'" 
+              className="flex-1 outline-none px-6 text-gray-700 bg-transparent text-lg"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
+            />
+            <button 
+              onClick={handleSendMessage}
+              disabled={isLoading}
+              className="bg-gray-800 text-white px-8 py-3 rounded-full hover:bg-black transition-all font-semibold disabled:opacity-50"
+            >
+              Send 🚀
+            </button>
+          </div>
+
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<EmpatheticChat />);
+  </script>
+</body>
+</html>
